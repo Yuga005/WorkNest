@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 
@@ -8,10 +7,7 @@
 
     <title>WorkNest Customers</title>
 
-    <link
-        href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css"
-        rel="stylesheet"
-    >
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet">
 </head>
 
 <body>
@@ -28,106 +24,147 @@
             </a>
 
         </div>
-<!-- <p>
+        <!-- <p>
     Session test: {{ session('success') ?? 'No flash message found' }}
 </p> -->
         <!-- Success Message -->
         @if (session('success'))
-            <div class="alert alert-success alert-dismissible fade show" role="alert">
+        <div class="alert alert-success alert-dismissible fade show" role="alert">
 
-                {{ session('success') }}
+            {{ session('success') }}
 
-                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
 
-            </div>
+        </div>
         @endif
 
         <!-- Customer Count -->
         <p class="text-muted">
             Total Customers: <strong>{{ $totalCustomers }}</strong>
         </p>
+        <form action="{{ route('customers.index') }}" method="GET" class="mb-3" id="customer-filter-form">
 
-        <!-- Customer Table -->
-        <div class="card shadow-sm">
+            <div class="row g-2">
 
-            <div class="card-header">
-                Customer List
-            </div>
+                <div class="col-md-6">
+                    <input type="text" name="search" class="form-control" placeholder="Search by name, email or mobile"
+                        value="{{ request('search') }}">
+                </div>
 
-            <div class="card-body">
+                <div class="col-md-3">
+                    <select name="status" class="form-select">
+                        <option value="">All Statuses</option>
 
-                <div class="table-responsive">
+                        <option value="Active" {{ request('status')=='Active' ? 'selected' : '' }}>
+                            Active
+                        </option>
 
-                    <table class="table table-bordered table-striped table-hover align-middle">
+                        <option value="Pending" {{ request('status')=='Pending' ? 'selected' : '' }}>
+                            Pending
+                        </option>
 
-                        <thead>
-                            <tr>
-                                <th>Sr. No.</th>
-                                <th>Customer Name</th>
-                                <th>Email</th>
-                                <th>Mobile</th>
-                                <th>Status</th>
-                                <th>Action</th>
-                            </tr>
-                        </thead>
+                        <option value="Inactive" {{ request('status')=='Inactive' ? 'selected' : '' }}>
+                            Inactive
+                        </option>
+                    </select>
+                </div>
 
-                        <tbody>
+                <div class="col-md-3">
+                    <button type="submit" class="btn btn-primary">
+                        Filter
+                    </button>
 
-                            @forelse($customers as $customer)
-
-                                <tr>
-                                    <td>{{ $customer->id }}</td>
-                                    <td>{{ $customer->name }}</td>
-                                    <td>{{ $customer->email ?: 'Email not available' }}</td>
-                                    <td>{{ $customer->mobile }}</td>
-
-                                    <td>
-                                        @if($customer->status == 'Active')
-                                            <span class="badge bg-success">Active</span>
-                                        @elseif($customer->status == 'Pending')
-                                            <span class="badge bg-warning text-dark">Pending</span>
-                                        @else
-                                            <span class="badge bg-danger">Inactive</span>
-                                        @endif
-                                    </td>
-                                    <td>
-    <a href="{{ route('customers.edit', $customer->id) }}" class="btn btn-sm btn-warning">
-        Edit
-    </a>
-    <form action="{{ route('customers.destroy',$customer->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Are you sure you want to delete this customer?');">
-    @csrf
-    @method('DELETE')
-
-    <button type="submit" class="btn btn-sm btn-danger">
-        Delete
-    </button>
-</form>
-</td>
-                                </tr>
-
-                            @empty
-
-                                <tr>
-                                    <td colspan="6" class="text-center text-muted">
-                                        No customers found.
-                                    </td>
-                                </tr>
-
-                            @endforelse
-
-                        </tbody>
-
-                    </table>
-
+                    <a href="{{ route('customers.index') }}" class="btn btn-secondary" id="clear-customer-filters">
+                        Clear
+                    </a>
                 </div>
 
             </div>
 
+        </form>
+        <div id="customer-table-container">
+            @include('customers._table')
         </div>
-
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        const searchInput = document.querySelector('input[name="search"]');
+        const statusFilter = document.querySelector('select[name="status"]');
+        const tableContainer = document.getElementById('customer-table-container');
 
+        let searchTimer;
+        let currentController = null;
+
+        function fetchCustomers(url = "{{ route('customers.index') }}") {
+
+            if (currentController) {
+                currentController.abort();
+            }
+
+            currentController = new AbortController();
+
+            const requestUrl = new URL(url, window.location.origin);
+
+            requestUrl.searchParams.set('search', searchInput.value);
+            requestUrl.searchParams.set('status', statusFilter.value);
+
+            fetch(requestUrl.toString(), {
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                signal: currentController.signal
+            })
+                .then(response => response.text())
+                .then(html => {
+                    tableContainer.innerHTML = html;
+                })
+                .catch(error => {
+                    if (error.name !== 'AbortError') {
+                        console.error('Error fetching customers:', error);
+                    }
+                });
+        }
+
+        searchInput.addEventListener('input', function () {
+            clearTimeout(searchTimer);
+
+            searchTimer = setTimeout(function () {
+                fetchCustomers();
+            }, 400);
+        });
+
+        statusFilter.addEventListener('change', function () {
+            fetchCustomers();
+        });
+        tableContainer.addEventListener('click', function (event) {
+
+            const link = event.target.closest('.pagination a');
+
+            if (!link) {
+                return;
+            }
+
+            event.preventDefault();
+
+            fetchCustomers(link.href);
+        });
+        document.getElementById('customer-filter-form').addEventListener('submit', function (event) {
+
+            event.preventDefault();
+
+            fetchCustomers();
+        });
+        document.getElementById('clear-customer-filters').addEventListener('click', function (event) {
+
+            event.preventDefault();
+
+            searchInput.value = '';
+            statusFilter.value = '';
+
+            fetchCustomers();
+        });
+    </script>
 </body>
+
 </html>
